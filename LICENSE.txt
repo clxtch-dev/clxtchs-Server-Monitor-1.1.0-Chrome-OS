@@ -1,0 +1,12 @@
+clxtch Home Manager Use License, version 1.0
+Copyright (c) 2026 Jordan Edwards (clxtch.dev). All rights reserved.
+
+You may download, install and run unmodified official copies of clxtch Home Manager for personal use or internal use within your organisation, free of charge. You may make the copies needed for those activities and for backup. You may configure the software through its interface and manage your own server, settings and data.
+
+You must keep this notice with every copy. You may link others to the official release. Modification of the software, derivative works, republication, redistribution and sale require separate written permission from the copyright holder.
+
+The copyright holder may appoint maintainers and authorize them to edit the software privately on its behalf. Downloading the software does not grant maintainer status.
+
+This license preserves rights that applicable law does not allow a contract to limit. Where the copyright holder publishes the software on a hosting platform, rights granted under that platform's applicable terms also apply.
+
+The software is provided as is. To the extent permitted by law, the copyright holder disclaims warranties and liability for loss arising from use of the software. Rights and liabilities that cannot lawfully be excluded are unaffected.

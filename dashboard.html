@@ -1,0 +1,180 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Jordan Edwards (clxtch.dev). All rights reserved. See LICENSE.txt. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server Monitor · clxtch</title>
+<style>
+  :root { --bg:#0e1a1d; --panel:#152a2f; --line:#24434a; --text:#e8f2ef; --muted:#93aeaa; --ok:#5fd39b; --warn:#f2b33d; --bad:#ef6a55; --accent:#9de2bf; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:"Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif; }
+  body { overflow:hidden; }
+  .app { display:grid; grid-template-rows:auto auto 1fr auto; gap:1.6vh; height:100%; padding:2.4vh 2.4vw; }
+  header { display:flex; align-items:center; gap:1.5vw; }
+  .brand { color:var(--accent); font-weight:700; font-size:2.6vh; letter-spacing:.02em; }
+  .server { font-size:3.6vh; font-weight:600; }
+  .spacer { flex:1; }
+  .meta { color:var(--muted); font-size:1.9vh; text-align:right; line-height:1.4; }
+  button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:8px; padding:.6vh 1vw; font:inherit; font-size:1.7vh; cursor:pointer; }
+  button:focus-visible { outline:3px solid var(--warn); outline-offset:2px; }
+  .verdict { display:flex; align-items:center; gap:1.4vw; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:2vh 2vw; }
+  .dot { width:4.2vh; height:4.2vh; border-radius:50%; flex:none; background:var(--muted); box-shadow:0 0 0 .6vh rgba(255,255,255,.04); }
+  .verdict.Healthy .dot { background:var(--ok); } .verdict.Warning .dot { background:var(--warn); } .verdict.Critical .dot { background:var(--bad); }
+  .verdict .text { font-size:4.2vh; font-weight:600; }
+  .verdict .sub { color:var(--muted); font-size:2vh; margin-top:.4vh; }
+  main { display:grid; grid-template-columns:1.25fr 1fr; gap:1.6vw; min-height:0; }
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); grid-auto-rows:minmax(0,1fr); gap:1.2vw; min-height:0; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1.6vh 1.2vw; display:flex; flex-direction:column; justify-content:space-between; min-height:0; }
+  .tile h3, .panel h3 { margin:0; color:var(--muted); font-weight:500; font-size:1.8vh; text-transform:uppercase; letter-spacing:.08em; }
+  .big { font-size:4.6vh; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .small { color:var(--muted); font-size:1.8vh; }
+  .bar { height:1vh; border-radius:1vh; background:#0b1416; overflow:hidden; margin-top:.8vh; }
+  .bar > i { display:block; height:100%; background:var(--accent); width:0; transition:width .6s; }
+  .bar.warn > i { background:var(--warn); } .bar.bad > i { background:var(--bad); }
+  .side { display:grid; grid-template-rows:auto 1fr; gap:1.2vw; min-height:0; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1.6vh 1.2vw; min-height:0; overflow:hidden; }
+  .drive { margin-top:1.2vh; } .drive .row { display:flex; justify-content:space-between; font-size:2vh; } .drive .row span:last-child { color:var(--muted); }
+  ul.alerts { list-style:none; margin:1vh 0 0; padding:0; font-size:2vh; }
+  ul.alerts li { padding:.9vh 0; border-top:1px solid var(--line); display:flex; gap:.8vw; }
+  ul.alerts li:first-child { border-top:0; }
+  .sev { font-weight:700; min-width:6.5em; } .sev.Critical { color:var(--bad); } .sev.Warning { color:var(--warn); } .sev.Info { color:var(--accent); }
+  .empty { color:var(--muted); font-size:2vh; margin-top:1vh; }
+  footer { display:flex; justify-content:space-between; color:var(--muted); font-size:1.6vh; }
+  .banner { display:none; background:#3a1d18; border:1px solid var(--bad); color:#ffd9d2; border-radius:10px; padding:1.2vh 1.4vw; font-size:2vh; }
+  .stale .banner { display:block; }
+  .stale main, .stale .verdict { opacity:.55; }
+  .overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:2vh; background:#070d0f; text-align:center; padding:4vw; }
+  .paused .overlay { display:flex; }
+  .overlay .big { font-size:5vh; } .overlay p { color:var(--muted); font-size:2.2vh; max-width:60ch; margin:0; }
+  @media (max-aspect-ratio: 4/3) { main { grid-template-columns:1fr; } .tiles { grid-template-columns:repeat(2,1fr); } }
+  @media (prefers-reduced-motion: reduce) { .bar > i { transition:none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="brand">clxtch</div>
+    <div class="server" id="server">Server Monitor</div>
+    <div class="spacer"></div>
+    <div class="meta"><div id="updated">Connecting…</div><div id="power"></div></div>
+    <button id="fs" type="button" title="Full screen (F)">Full screen</button>
+  </header>
+  <div class="banner" id="banner" role="alert"></div>
+  <section class="verdict" id="verdict" aria-live="polite">
+    <div class="dot" aria-hidden="true"></div>
+    <div><div class="text" id="verdictText">Checking the server…</div><div class="sub" id="verdictSub"></div></div>
+  </section>
+  <main>
+    <div class="tiles">
+      <div class="tile"><h3>CPU</h3><div class="big" id="cpu">–</div><div class="bar" id="cpuBar"><i></i></div></div>
+      <div class="tile"><h3>Memory</h3><div class="big" id="mem">–</div><div class="small" id="memSub"></div></div>
+      <div class="tile"><h3>Uptime</h3><div class="big" id="uptime">–</div><div class="small" id="restart"></div></div>
+      <div class="tile"><h3>Shares</h3><div class="big" id="shares">–</div><div class="small" id="sharesSub"></div></div>
+      <div class="tile"><h3>Connected PCs</h3><div class="big" id="clients">–</div><div class="small" id="clientNames"></div></div>
+      <div class="tile"><h3>Backup</h3><div class="big" id="backup">–</div><div class="small" id="backupSub"></div></div>
+    </div>
+    <div class="side">
+      <div class="panel"><h3>Drives</h3><div id="drives"><div class="empty">–</div></div></div>
+      <div class="panel"><h3>Needs attention</h3><ul class="alerts" id="alerts"></ul><div class="empty" id="noAlerts">–</div></div>
+    </div>
+  </main>
+  <footer><span id="os"></span><span>Read-only · clxtch Server Monitor</span></footer>
+</div>
+<div class="overlay" role="status">
+  <div class="big">On battery</div>
+  <p>The monitor is paused to save power. Plug the Chromebook in and it resumes by itself.</p>
+  <p id="pausedLast"></p>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const app = $('app');
+  const ACTIVE_MS = 15000, PAUSED_MS = 120000, STALE_MS = 90000;
+  let charging = true, batteryKnown = false, wakeLock = null, timer = null, lastOk = 0, last = null;
+
+  const fmtDur = s => { if (s == null) return '–'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
+  const ago = iso => { if (!iso) return 'never'; const s = (Date.now() - Date.parse(iso)) / 1000; if (s < 90) return 'just now'; if (s < 5400) return Math.round(s / 60) + ' min ago'; if (s < 129600) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' days ago'; };
+  const when = iso => iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const setBar = (el, pct) => { el.firstElementChild.style.width = Math.max(0, Math.min(100, pct || 0)) + '%'; el.className = 'bar' + (pct >= 90 ? ' bad' : pct >= 75 ? ' warn' : ''); };
+  const text = (el, v) => { el.textContent = v == null ? '' : String(v); };
+
+  function render(s) {
+    text($('server'), s.server || 'Server');
+    document.title = `${s.server || 'Server'} · ${s.verdict ? s.verdict.level : ''}`;
+    const v = s.verdict || {}; $('verdict').className = 'verdict ' + (v.level || '');
+    text($('verdictText'), v.text || 'Status unknown');
+    text($('verdictSub'), [s.address, s.pendingReboot ? 'Restart pending' : ''].filter(Boolean).join(' · '));
+    text($('cpu'), s.cpuPercent == null ? '–' : Math.round(s.cpuPercent) + '%'); setBar($('cpuBar'), s.cpuPercent);
+    const m = s.memory || {}; text($('mem'), m.usedPercent == null ? '–' : m.usedPercent + '%'); text($('memSub'), m.totalGiB ? `${m.usedGiB} of ${m.totalGiB} GiB` : '');
+    text($('uptime'), fmtDur(s.uptimeSeconds)); text($('restart'), s.pendingReboot ? 'Restart pending' : '');
+    const sh = s.shares || {}; text($('shares'), sh.count ?? '–'); text($('sharesSub'), sh.count ? `${sh.encrypted} encrypted` + (s.guard && s.guard.suspended ? ` · ${s.guard.suspended} withdrawn (device absent)` : '') : 'None yet');
+    const c = s.clients || {}; text($('clients'), c.count ?? '–'); text($('clientNames'), (c.names || []).join(', '));
+    const b = s.backup || {};
+    text($('backup'), !b.installed ? 'Off' : b.lastSuccess ? ago(b.lastSuccess) : 'None');
+    text($('backupSub'), !b.installed ? 'Windows Server Backup not installed' : [b.lastResult, b.next ? 'next ' + when(b.next) : ''].filter(Boolean).join(' · '));
+    const drives = $('drives'); drives.replaceChildren();
+    (s.volumes || []).forEach(d => {
+      const wrap = document.createElement('div'); wrap.className = 'drive';
+      const row = document.createElement('div'); row.className = 'row';
+      const a = document.createElement('span'); a.textContent = `${d.root} ${d.label || ''}`.trim();
+      const z = document.createElement('span'); z.textContent = `${d.freeGiB} GiB free of ${d.sizeGiB}`;
+      row.append(a, z); const bar = document.createElement('div'); bar.className = 'bar'; bar.append(document.createElement('i'));
+      wrap.append(row, bar); drives.append(wrap); setBar(bar, d.usedPercent);
+    });
+    if (!drives.children.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No data drives reported.'; drives.append(e); }
+    const ul = $('alerts'); ul.replaceChildren();
+    (s.attention || []).forEach(a => { const li = document.createElement('li'); const sev = document.createElement('span'); sev.className = 'sev ' + a.severity; sev.textContent = a.severity; const t = document.createElement('span'); t.textContent = a.text; li.append(sev, t); ul.append(li); });
+    $('noAlerts').style.display = ul.children.length ? 'none' : 'block'; text($('noAlerts'), 'Nothing needs attention.');
+    text($('os'), s.os || '');
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch('/api/status', { cache: 'no-store' });
+      const body = await r.json();
+      if (!body.ok) throw new Error(body.error || 'Status unavailable');
+      if (body.status && body.status.error) throw new Error(body.status.error);
+      last = body.status; lastOk = Date.now(); render(last);
+      app.classList.remove('stale');
+      text($('updated'), 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } catch (e) {
+      text($('banner'), (e && e.message ? e.message : 'Cannot reach the monitor service.') + (lastOk ? ` Last good update ${ago(new Date(lastOk).toISOString())}.` : ''));
+      if (!lastOk || Date.now() - lastOk > STALE_MS) app.classList.add('stale');
+      text($('updated'), lastOk ? 'Waiting for the server…' : 'Not connected');
+    }
+    if (last) text($('pausedLast'), `Last status from ${last.server}: ${last.verdict ? last.verdict.text : ''}`);
+    schedule();
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(poll, charging ? ACTIVE_MS : PAUSED_MS); }
+
+  async function keepAwake(on) {
+    try {
+      if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch (_) { wakeLock = null; }
+  }
+  function applyPower() {
+    document.body.classList.toggle('paused', batteryKnown && !charging);
+    text($('power'), !batteryKnown ? 'Power state unknown – always on' : charging ? 'Plugged in – screen kept on' : 'On battery – paused');
+    keepAwake(!batteryKnown || charging);
+    if (charging) poll(); else schedule();
+  }
+  if (navigator.getBattery) {
+    navigator.getBattery().then(b => { batteryKnown = true; charging = b.charging; b.addEventListener('chargingchange', () => { charging = b.charging; applyPower(); }); applyPower(); })
+      .catch(() => applyPower());
+  } else { applyPower(); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(!batteryKnown || charging); });
+
+  const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+  $('fs').addEventListener('click', toggleFs);
+  document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') toggleFs(); });
+  document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
+  poll();
+})();
+</script>
+</body>
+</html>
